@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contract Document Reviewer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --navy:      #0f1e36;
+      --navy-light:#1a2f50;
+      --bg:        #f0f2f5;
+      --surface:   #ffffff;
+      --border:    #dde1e8;
+      --text:      #1a1d23;
+      --muted:     #6b7280;
+      --radius:    10px;
+      --shadow:    0 2px 14px rgba(0,0,0,.08);
+
+      --critical: #dc2626; --critical-bg: #fef2f2; --critical-border: #fca5a5;
+      --high:     #ea580c; --high-bg:     #fff7ed; --high-border:     #fdba74;
+      --medium:   #ca8a04; --medium-bg:   #fefce8; --medium-border:   #fde047;
+      --low:      #16a34a; --low-bg:      #f0fdf4; --low-border:      #86efac;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Header ──────────────────────────────────────────── */
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 1.5rem 2rem;
+    }
+    header h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -.3px; }
+    header p  { margin-top: .35rem; font-size: .88rem; color: #94a3b8; }
+
+    /* ── Main layout ─────────────────────────────────────── */
+    main { max-width: 960px; margin: 2rem auto; padding: 0 1rem 4rem; }
+
+    /* ── Card ────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .card-title {
+      font-size: .75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--muted);
+      margin-bottom: 1rem;
+    }
+
+    /* ── Upload zone ─────────────────────────────────────── */
+    .drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 2.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: #3b82f6;
+      background: #eff6ff;
+    }
+    .drop-zone .icon { font-size: 2.5rem; margin-bottom: .75rem; }
+    .drop-zone p { color: var(--muted); font-size: .95rem; }
+    .drop-zone .browse { color: #3b82f6; text-decoration: underline; cursor: pointer; }
+    .file-name {
+      margin-top: .75rem;
+      font-size: .88rem;
+      font-weight: 600;
+      color: var(--text);
+      min-height: 1.2em;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      margin-top: 1rem;
+      padding: .65rem 1.75rem;
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: .95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .btn:hover  { opacity: .88; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    /* ── Spinner ─────────────────────────────────────────── */
+    .spinner-wrap {
+      display: none;
+      align-items: center;
+      gap: .75rem;
+      margin-top: 1rem;
+      color: var(--muted);
+      font-size: .9rem;
+    }
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2.5px solid var(--border);
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Error banner ────────────────────────────────────── */
+    .error-banner {
+      display: none;
+      background: var(--critical-bg);
+      color: var(--critical);
+      border: 1px solid var(--critical-border);
+      border-radius: 8px;
+      padding: .85rem 1rem;
+      margin-top: 1rem;
+      font-size: .9rem;
+    }
+
+    /* ── Results ─────────────────────────────────────────── */
+    #results { display: none; }
+
+    /* ── Badges ──────────────────────────────────────────── */
+    .badge {
+      display: inline-block;
+      padding: 3px 12px;
+      border-radius: 999px;
+      font-size: .78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+    .badge-critical { background: var(--critical-bg); color: var(--critical); }
+    .badge-high     { background: var(--high-bg);     color: var(--high); }
+    .badge-medium   { background: var(--medium-bg);   color: var(--medium); }
+    .badge-low      { background: var(--low-bg);      color: var(--low); }
+    .badge-blue     { background: #eff6ff; color: #1d4ed8; }
+
+    /* ── Overview grid ───────────────────────────────────── */
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: .85rem;
+      margin-bottom: 1rem;
+    }
+    .overview-item .label { font-size: .75rem; color: var(--muted); margin-bottom: .25rem; }
+    .overview-item .value { font-size: .95rem; font-weight: 600; }
+    .summary-text { font-size: .9rem; color: var(--muted); line-height: 1.6; margin-top: .75rem; }
+
+    /* ── Score panel ─────────────────────────────────────── */
+    .score-row {
+      display: flex;
+      align-items: center;
+      gap: 2rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+    .score-big { font-size: 2.8rem; font-weight: 800; line-height: 1; }
+    .score-label { font-size: .78rem; color: var(--muted); margin-top: .15rem; }
+    .count-grid {
+      display: flex;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .count-item .count-num {
+      font-size: 1.4rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .count-item .count-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; }
+
+    /* flag bar */
+    .flag-bar {
+      display: flex;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: var(--border);
+      margin-top: .75rem;
+    }
+    .flag-bar-seg { height: 100%; transition: width .4s ease; }
+    .seg-critical { background: var(--critical); }
+    .seg-high     { background: var(--high); }
+    .seg-medium   { background: var(--medium); }
+    .seg-low      { background: var(--low); }
+    .bar-legend {
+      display: flex;
+      gap: 1rem;
+      margin-top: .5rem;
+      flex-wrap: wrap;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: .35rem;
+      font-size: .75rem;
+      color: var(--muted);
+    }
+    .legend-dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ── Risk flag cards ─────────────────────────────────── */
+    .risk-flag {
+      border-left: 4px solid var(--border);
+      border-radius: 0 var(--radius) var(--radius) 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 1.1rem;
+      margin-bottom: .85rem;
+    }
+    .risk-flag.critical { border-left-color: var(--critical); }
+    .risk-flag.high     { border-left-color: var(--high); }
+    .risk-flag.medium   { border-left-color: var(--medium); }
+    .risk-flag.low      { border-left-color: var(--low); }
+
+    .flag-meta {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      margin-bottom: .6rem;
+      flex-wrap: wrap;
+    }
+    .flag-clause {
+      font-size: .88rem;
+      font-style: italic;
+      color: var(--muted);
+      margin-bottom: .6rem;
+      line-height: 1.5;
+      border-left: 3px solid var(--border);
+      padding-left: .75rem;
+    }
+    .flag-section { margin-bottom: .4rem; }
+    .flag-section-label {
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      color: var(--muted);
+    }
+    .flag-section-text { font-size: .88rem; line-height: 1.5; }
+    .flag-rec {
+      margin-top: .6rem;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: .6rem .75rem;
+      font-size: .85rem;
+      line-height: 1.5;
+    }
+    .flag-rec-label {
+      font-size: .7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      color: #3b82f6;
+      margin-bottom: .2rem;
+    }
+
+    /* ── Key terms table ─────────────────────────────────── */
+    .terms-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    .terms-table th {
+      text-align: left;
+      padding: .5rem .75rem;
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      border-bottom: 2px solid var(--border);
+    }
+    .terms-table td { padding: .55rem .75rem; border-bottom: 1px solid var(--border); }
+    .terms-table tbody tr:nth-child(even) { background: #f8fafc; }
+    .terms-table tbody tr:hover { background: #eff6ff; }
+    .terms-table tbody tr:last-child td { border-bottom: none; }
+    .section-pill {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 7px;
+      font-size: .78rem;
+      font-family: monospace;
+      white-space: nowrap;
+    }
+
+    /* ── Download button ────────────────────────────────── */
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .6rem 1.5rem;
+      background: #1d4ed8;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: .9rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: opacity .15s, transform .1s;
+      box-shadow: 0 2px 8px rgba(29,78,216,.25);
+    }
+    .btn-download:hover { opacity: .88; transform: translateY(-1px); }
+
+    /* ── Section deep-dive ───────────────────────────────── */
+    .section-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+      margin-bottom: 1rem;
+    }
+    .section-btn {
+      padding: .4rem .9rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      font-size: .82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background .15s, border-color .15s, color .15s;
+      white-space: nowrap;
+    }
+    .section-btn:hover   { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+    .section-btn.active  { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+
+    .section-spinner-wrap {
+      display: none;
+      align-items: center;
+      gap: .6rem;
+      padding: .75rem 0;
+      color: var(--muted);
+      font-size: .88rem;
+    }
+
+    #section-result { display: none; margin-top: 1rem; }
+
+    .plain-summary-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 1rem 1.1rem;
+      margin-bottom: 1rem;
+    }
+    .plain-summary-box .ps-label {
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: #1d4ed8;
+      margin-bottom: .4rem;
+    }
+    .plain-summary-box p { font-size: .9rem; line-height: 1.65; color: var(--text); }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: .85rem; margin-bottom: 1rem; }
+    @media (max-width: 640px) { .two-col { grid-template-columns: 1fr; } }
+
+    .info-list {
+      border-radius: 8px;
+      padding: .85rem 1rem;
+    }
+    .info-list.green { background: #f0fdf4; border: 1px solid #86efac; }
+    .info-list.yellow { background: #fefce8; border: 1px solid #fde047; }
+    .info-list .il-label {
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: .5rem;
+    }
+    .info-list.green  .il-label { color: #15803d; }
+    .info-list.yellow .il-label { color: #854d0e; }
+    .info-list ul { list-style: none; padding: 0; }
+    .info-list li {
+      font-size: .85rem;
+      line-height: 1.5;
+      padding: .25rem 0;
+      border-bottom: 1px solid rgba(0,0,0,.06);
+      display: flex;
+      gap: .4rem;
+    }
+    .info-list li:last-child { border-bottom: none; }
+    .info-list li::before { flex-shrink: 0; }
+    .info-list.green  li::before { content: "✓"; color: #16a34a; font-weight: 700; }
+    .info-list.yellow li::before { content: "!"; color: #ca8a04; font-weight: 700; }
+    .info-list .empty { font-size: .85rem; color: var(--muted); font-style: italic; }
+
+    .neg-priority-row {
+      display: flex;
+      align-items: center;
+      gap: .75rem;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+    }
+    .neg-label { font-size: .82rem; color: var(--muted); }
+
+    .badge-must-negotiate   { background: var(--critical-bg); color: var(--critical); }
+    .badge-should-negotiate { background: var(--high-bg);     color: var(--high); }
+    .badge-nice-to-have     { background: #eff6ff;            color: #1d4ed8; }
+    .badge-acceptable       { background: var(--low-bg);      color: var(--low); }
+
+    .revision-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    .revision-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: .6rem;
+    }
+    .revision-label {
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
+    .copy-btn {
+      padding: .25rem .7rem;
+      font-size: .75rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      background: var(--surface);
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .copy-btn:hover { background: var(--bg); }
+    .revision-text {
+      font-family: "SF Mono", "Fira Code", "Courier New", monospace;
+      font-size: .82rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--text);
+    }
+
+    @media (max-width: 600px) {
+      header { padding: 1rem; }
+      .score-row { gap: 1rem; }
+      .terms-table { font-size: .8rem; }
+      .terms-table td, .terms-table th { padding: .45rem .5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>&#128196; Contract Document Reviewer</h1>
+  <p>AI-powered contract analysis — upload a PDF to get risk flags, key terms, and recommendations</p>
+</header>
+
+<main>
+
+  <!-- Upload card -->
+  <div class="card">
+    <p class="card-title">Upload Contract</p>
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="icon">&#128196;</div>
+      <p>Drag &amp; drop your contract PDF here</p>
+      <p>or <span class="browse">click to browse</span></p>
+      <p class="file-name" id="file-name"></p>
+    </div>
+    <input type="file" id="file-input" accept=".pdf" style="display:none" onchange="onFileSelect(this)" />
+
+    <button class="btn" id="analyze-btn" onclick="analyzeContract()" disabled>
+      &#128269; Analyze Contract
+    </button>
+
+    <div class="spinner-wrap" id="spinner-wrap">
+      <div class="spinner"></div>
+      Analyzing contract&hellip; this may take 15&ndash;30 seconds
+    </div>
+    <div class="error-banner" id="error-banner"></div>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+
+    <!-- Overview -->
+    <div class="card" id="panel-overview">
+      <p class="card-title">Overview</p>
+      <div class="overview-grid">
+        <div class="overview-item">
+          <div class="label">Document Type</div>
+          <div class="value" id="o-type"></div>
+        </div>
+        <div class="overview-item">
+          <div class="label">Parties</div>
+          <div class="value" id="o-parties"></div>
+        </div>
+        <div class="overview-item">
+          <div class="label">Effective Date</div>
+          <div class="value" id="o-date"></div>
+        </div>
+        <div class="overview-item">
+          <div class="label">Total Value</div>
+          <div class="value" id="o-value"></div>
+        </div>
+        <div class="overview-item">
+          <div class="label">Overall Risk</div>
+          <div class="value" id="o-risk"></div>
+        </div>
+        <div class="overview-item">
+          <div class="label">Recommendation</div>
+          <div class="value" id="o-rec"></div>
+        </div>
+      </div>
+      <p class="summary-text" id="o-summary"></p>
+    </div>
+
+    <!-- Download button -->
+    <div style="text-align:right; margin-bottom:1rem;">
+      <a href="/download-report" target="_blank" class="btn-download">
+        &#11015; Download PDF Report
+      </a>
+    </div>
+
+    <!-- Risk Score -->
+    <div class="card">
+      <p class="card-title">Risk Score</p>
+      <div class="score-row">
+        <div>
+          <div class="score-big" id="s-total"></div>
+          <div class="score-label">Total Score</div>
+        </div>
+        <div class="count-grid">
+          <div class="count-item">
+            <div class="count-num" style="color:var(--critical)" id="s-critical"></div>
+            <div class="count-label">Critical</div>
+          </div>
+          <div class="count-item">
+            <div class="count-num" style="color:var(--high)" id="s-high"></div>
+            <div class="count-label">High</div>
+          </div>
+          <div class="count-item">
+            <div class="count-num" style="color:var(--medium)" id="s-medium"></div>
+            <div class="count-label">Medium</div>
+          </div>
+          <div class="count-item">
+            <div class="count-num" style="color:var(--low)" id="s-low"></div>
+            <div class="count-label">Low</div>
+          </div>
+          <div class="count-item">
+            <div class="count-num" id="s-total-flags"></div>
+            <div class="count-label">Total Flags</div>
+          </div>
+        </div>
+      </div>
+      <div class="flag-bar" id="flag-bar"></div>
+      <div class="bar-legend">
+        <span class="legend-item"><span class="legend-dot" style="background:var(--critical)"></span>Critical</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--high)"></span>High</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--medium)"></span>Medium</span>
+        <span class="legend-item"><span class="legend-dot" style="background:var(--low)"></span>Low</span>
+      </div>
+    </div>
+
+    <!-- Risk Flags -->
+    <div class="card">
+      <p class="card-title">Risk Flags</p>
+      <div id="risk-flags-container"></div>
+    </div>
+
+    <!-- Key Terms -->
+    <div class="card">
+      <p class="card-title">Key Terms</p>
+      <table class="terms-table">
+        <thead>
+          <tr>
+            <th>Term</th>
+            <th>Value</th>
+            <th>Section</th>
+          </tr>
+        </thead>
+        <tbody id="key-terms-body"></tbody>
+      </table>
+    </div>
+
+    <!-- Section Deep Dive -->
+    <div class="card" id="panel-deep-dive">
+      <p class="card-title">Section Deep Dive</p>
+      <p style="font-size:.85rem;color:var(--muted);margin-bottom:.85rem;">
+        Click a section to get a plain-language explanation, section-specific risk flags, and a suggested revision.
+      </p>
+      <div class="section-btn-row" id="section-btn-row"></div>
+
+      <div class="section-spinner-wrap" id="section-spinner-wrap">
+        <div class="spinner"></div>
+        Analyzing section&hellip;
+      </div>
+
+      <div id="section-result">
+        <div class="plain-summary-box">
+          <div class="ps-label">&#128218; Plain-Language Summary</div>
+          <p id="sr-summary"></p>
+        </div>
+
+        <div class="neg-priority-row">
+          <span class="neg-label">Negotiation Priority:</span>
+          <span id="sr-priority-badge"></span>
+        </div>
+
+        <div id="sr-flags-wrap">
+          <!-- section risk flags injected here -->
+        </div>
+
+        <div class="two-col">
+          <div class="info-list green">
+            <div class="il-label">&#10003; Favorable Terms</div>
+            <ul id="sr-favorable"></ul>
+          </div>
+          <div class="info-list yellow">
+            <div class="il-label">&#9888; Missing Protections</div>
+            <ul id="sr-missing"></ul>
+          </div>
+        </div>
+
+        <div class="revision-box">
+          <div class="revision-header">
+            <span class="revision-label">&#9998; Suggested Revision</span>
+            <button class="copy-btn" onclick="copyRevision()">Copy</button>
+          </div>
+          <div class="revision-text" id="sr-revision"></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+</main>
+
+<script>
+  // ── App state ──────────────────────────────────────────
+  let _sections        = [];   // sections from last /analyze call
+  let _contractContext = "";   // summary for /analyze-section calls
+  let _activeSectionBtn = null;
+
+  // ── Drag-and-drop wiring ───────────────────────────────
+  const dropZone  = document.getElementById("drop-zone");
+  const fileInput = document.getElementById("file-input");
+  const fileLabel = document.getElementById("file-name");
+  const analyzeBtn = document.getElementById("analyze-btn");
+
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("dragover"); });
+  dropZone.addEventListener("dragleave",   () => dropZone.classList.remove("dragover"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    const file = e.dataTransfer.files[0];
+    if (file) setFile(file);
+  });
+
+  function onFileSelect(input) {
+    if (input.files[0]) setFile(input.files[0]);
+  }
+
+  function setFile(file) {
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      showError("Only PDF files are accepted.");
+      return;
+    }
+    // Attach to the hidden input via a DataTransfer shim
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    fileInput.files = dt.files;
+    fileLabel.textContent = file.name;
+    analyzeBtn.disabled = false;
+    hideError();
+    document.getElementById("results").style.display = "none";
+  }
+
+  // ── Submit ─────────────────────────────────────────────
+  async function analyzeContract() {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const spinnerWrap = document.getElementById("spinner-wrap");
+    analyzeBtn.disabled = true;
+    spinnerWrap.style.display = "flex";
+    hideError();
+    document.getElementById("results").style.display = "none";
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res  = await fetch("/analyze", { method: "POST", body: formData });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showError(data.error || `Server error (${res.status})`);
+        return;
+      }
+
+      _sections        = data.sections || [];
+      _contractContext = data.analysis ? data.analysis.summary : "";
+      renderResults(data);
+      renderSectionButtons(_sections);
+      document.getElementById("results").style.display = "block";
+      document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+
+    } catch (err) {
+      showError(`Network error: ${err.message}`);
+    } finally {
+      analyzeBtn.disabled = false;
+      spinnerWrap.style.display = "none";
+    }
+  }
+
+  // ── Error helpers ──────────────────────────────────────
+  function showError(msg) {
+    const el = document.getElementById("error-banner");
+    el.textContent = msg;
+    el.style.display = "block";
+  }
+  function hideError() {
+    document.getElementById("error-banner").style.display = "none";
+  }
+
+  // ── Rendering ──────────────────────────────────────────
+  const LEVEL_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
+  function riskBadge(level) {
+    const l = (level || "low").toLowerCase();
+    return `<span class="badge badge-${l}">${l}</span>`;
+  }
+
+  function recLabel(rec) {
+    return (rec || "").replace(/_/g, " ");
+  }
+
+  function renderResults(data) {
+    const a = data.analysis;
+    const s = data.risk_score;
+
+    // ── Overview ─────────────────────────────────────────
+    document.getElementById("o-type").textContent    = a.document_type || "—";
+    document.getElementById("o-parties").textContent = (a.parties || []).join(" / ") || "—";
+    document.getElementById("o-date").textContent    = a.effective_date || "—";
+    document.getElementById("o-value").textContent   = a.total_value || "—";
+    document.getElementById("o-risk").innerHTML      = riskBadge(a.overall_risk_score);
+    document.getElementById("o-rec").innerHTML =
+      `<span class="badge badge-${recColor(a.recommendation)}">${recLabel(a.recommendation)}</span>`;
+    document.getElementById("o-summary").textContent = a.summary || "";
+
+    // ── Score panel ───────────────────────────────────────
+    document.getElementById("s-total").textContent       = s.total_score;
+    document.getElementById("s-critical").textContent    = s.num_critical;
+    document.getElementById("s-high").textContent        = s.num_high;
+    document.getElementById("s-medium").textContent      = s.num_medium;
+    document.getElementById("s-low").textContent         = s.num_low;
+    document.getElementById("s-total-flags").textContent = s.num_flags;
+
+    const total   = s.num_flags || 1;
+    const barEl   = document.getElementById("flag-bar");
+    barEl.innerHTML = [
+      ["critical", s.num_critical],
+      ["high",     s.num_high],
+      ["medium",   s.num_medium],
+      ["low",      s.num_low],
+    ].map(([cls, n]) =>
+      n ? `<div class="flag-bar-seg seg-${cls}" style="width:${(n/total*100).toFixed(1)}%"></div>` : ""
+    ).join("");
+
+    // ── Risk flags ────────────────────────────────────────
+    const flags = [...(a.risk_flags || [])].sort(
+      (x, y) => (LEVEL_ORDER[x.risk_level] ?? 9) - (LEVEL_ORDER[y.risk_level] ?? 9)
+    );
+    document.getElementById("risk-flags-container").innerHTML = flags.map(f => {
+      const level = (f.risk_level || "low").toLowerCase();
+      const cat   = (f.category || "other").replace(/_/g, " ");
+      return `
+        <div class="risk-flag ${level}">
+          <div class="flag-meta">
+            <span class="badge badge-${level}">${level}</span>
+            <span class="badge badge-blue">${cat}</span>
+          </div>
+          <div class="flag-clause">${escHtml(f.clause)}</div>
+          <div class="flag-section">
+            <div class="flag-section-label">Why this is risky</div>
+            <div class="flag-section-text">${escHtml(f.explanation)}</div>
+          </div>
+          <div class="flag-rec">
+            <div class="flag-rec-label">&#128270; Recommendation</div>
+            ${escHtml(f.recommendation)}
+          </div>
+        </div>`;
+    }).join("");
+
+    // ── Key terms ─────────────────────────────────────────
+    document.getElementById("key-terms-body").innerHTML = (a.key_terms || []).map(kt => `
+      <tr>
+        <td><strong>${escHtml(kt.term_name)}</strong></td>
+        <td>${escHtml(kt.value)}</td>
+        <td><span class="section-pill">${escHtml(kt.section)}</span></td>
+      </tr>`).join("");
+  }
+
+  function recColor(rec) {
+    const map = {
+      "proceed":              "low",
+      "proceed_with_caution": "medium",
+      "needs_revision":       "high",
+      "do_not_sign":          "critical",
+    };
+    return map[rec] || "medium";
+  }
+
+  function escHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // ── Section buttons ────────────────────────────────────
+  function renderSectionButtons(sections) {
+    const row = document.getElementById("section-btn-row");
+    document.getElementById("section-result").style.display = "none";
+    _activeSectionBtn = null;
+
+    row.innerHTML = sections.map((sec, i) => {
+      const label = sec.title
+        ? `${sec.section_number}: ${sec.title.slice(0, 30)}${sec.title.length > 30 ? "…" : ""}`
+        : sec.section_number;
+      return `<button class="section-btn" onclick="analyzeSection(${i}, this)">${escHtml(label)}</button>`;
+    }).join("");
+  }
+
+  // ── Section deep-dive ──────────────────────────────────
+  async function analyzeSection(index, btn) {
+    const sec = _sections[index];
+    if (!sec) return;
+
+    // Toggle active button
+    if (_activeSectionBtn) _activeSectionBtn.classList.remove("active");
+    btn.classList.add("active");
+    _activeSectionBtn = btn;
+
+    const spinnerWrap = document.getElementById("section-spinner-wrap");
+    const resultDiv   = document.getElementById("section-result");
+    spinnerWrap.style.display = "flex";
+    resultDiv.style.display   = "none";
+
+    try {
+      const res  = await fetch("/analyze-section", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          section_text:     sec.text,
+          section_title:    sec.title ? `${sec.section_number} — ${sec.title}` : sec.section_number,
+          contract_context: _contractContext,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        alert(`Section analysis failed: ${data.error || res.status}`);
+        return;
+      }
+
+      renderSectionResult(data);
+      resultDiv.style.display = "block";
+      resultDiv.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    } catch (err) {
+      alert(`Network error: ${err.message}`);
+    } finally {
+      spinnerWrap.style.display = "none";
+    }
+  }
+
+  // ── Render section result ──────────────────────────────
+  const PRIORITY_BADGE = {
+    "must_negotiate":   "badge-must-negotiate",
+    "should_negotiate": "badge-should-negotiate",
+    "nice_to_have":     "badge-nice-to-have",
+    "acceptable":       "badge-acceptable",
+  };
+
+  function renderSectionResult(d) {
+    document.getElementById("sr-summary").textContent = d.plain_language_summary || "";
+
+    // Negotiation priority badge
+    const pri    = (d.negotiation_priority || "acceptable").toLowerCase();
+    const priCls = PRIORITY_BADGE[pri] || "badge-acceptable";
+    document.getElementById("sr-priority-badge").innerHTML =
+      `<span class="badge ${priCls}">${pri.replace(/_/g, " ")}</span>`;
+
+    // Section-level risk flags (reuse existing card format)
+    const flags = [...(d.risk_flags || [])].sort(
+      (x, y) => (LEVEL_ORDER[x.risk_level] ?? 9) - (LEVEL_ORDER[y.risk_level] ?? 9)
+    );
+    document.getElementById("sr-flags-wrap").innerHTML = flags.length
+      ? flags.map(f => {
+          const level = (f.risk_level || "low").toLowerCase();
+          const cat   = (f.category || "other").replace(/_/g, " ");
+          return `
+            <div class="risk-flag ${level}" style="margin-bottom:.75rem">
+              <div class="flag-meta">
+                <span class="badge badge-${level}">${level}</span>
+                <span class="badge badge-blue">${cat}</span>
+              </div>
+              <div class="flag-clause">${escHtml(f.clause)}</div>
+              <div class="flag-section">
+                <div class="flag-section-label">Why this is risky</div>
+                <div class="flag-section-text">${escHtml(f.explanation)}</div>
+              </div>
+              <div class="flag-rec">
+                <div class="flag-rec-label">&#128270; Recommendation</div>
+                ${escHtml(f.recommendation)}
+              </div>
+            </div>`;
+        }).join("")
+      : `<p style="font-size:.85rem;color:var(--muted);margin-bottom:.85rem">No specific risk flags for this section.</p>`;
+
+    // Favorable terms
+    const favEl = document.getElementById("sr-favorable");
+    const favItems = d.favorable_terms || [];
+    favEl.innerHTML = favItems.length
+      ? favItems.map(t => `<li><span>${escHtml(t)}</span></li>`).join("")
+      : `<li class="empty">None identified</li>`;
+
+    // Missing protections
+    const misEl = document.getElementById("sr-missing");
+    const misItems = d.missing_protections || [];
+    misEl.innerHTML = misItems.length
+      ? misItems.map(t => `<li><span>${escHtml(t)}</span></li>`).join("")
+      : `<li class="empty">None identified</li>`;
+
+    // Suggested revision
+    document.getElementById("sr-revision").textContent = d.suggested_revision || "";
+  }
+
+  // ── Copy revision ──────────────────────────────────────
+  function copyRevision() {
+    const text = document.getElementById("sr-revision").textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.querySelector(".copy-btn");
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = "Copy"; }, 1800);
+    });
+  }
+</script>
+</body>
+</html>
